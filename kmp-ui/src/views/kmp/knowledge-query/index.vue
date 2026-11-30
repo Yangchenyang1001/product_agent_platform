@@ -66,8 +66,11 @@
                 :source="message.source"
                 :request-id="message.requestId"
                 :answer-type="message.answerType"
+                :faq-id="message.faqId"
+                :message-id="message.messageId"
                 :feedback-status="message.feedbackStatus"
                 :feedback-loading="message.feedbackLoading"
+                :feedback-editable="message.feedbackEditable"
                 @copy="copyAnswer"
                 @feedback="feedbackStatus => submitFeedback(message, feedbackStatus)"
               />
@@ -228,6 +231,7 @@ import {
   listRecommendedFaqs,
   listSuggestedFaqs,
   removeKnowledgeQuerySession,
+  submitFaqFeedback,
   updateKnowledgeQueryFeedback
 } from '@/api/kmp/knowledge-query'
 import {
@@ -238,6 +242,7 @@ import {
   submitExternalKnowledgeQuery
 } from '@/api/kmp/external-knowledge-query'
 import useUserStore from '@/store/modules/user'
+import { extractHistoryFeedback } from '@/utils/knowledge-history'
 
 const { proxy } = getCurrentInstance()
 const userStore = useUserStore()
@@ -641,9 +646,14 @@ function handleFinal(event, taskId, assistantMessage, sessionId, operationVersio
   scrollMessagesToBottom()
 }
 
-/** 提交正常回答反馈，失败时保留原状态以允许用户再次点击。 */
+/** 提交回答反馈：FAQ 走对话记录，正常 AI 回答沿用原有的日志反馈。 */
 async function submitFeedback(message, feedbackStatus) {
-  if (!message?.requestId || message.feedbackLoading || ![1, 2].includes(feedbackStatus)) return
+  if (!message || message.feedbackLoading || ![1, 2].includes(feedbackStatus)) return
+  if (message.source === 'faq') {
+    await submitFaqAnswerFeedback(message, feedbackStatus)
+    return
+  }
+  if (!message.requestId) return
   const oldFeedbackStatus = message.feedbackStatus
   message.feedbackLoading = true
   console.log('[知识查询] 提交回答反馈：', {
@@ -661,6 +671,37 @@ async function submitFeedback(message, feedbackStatus) {
     proxy.$modal.msgSuccess('反馈成功')
   } catch (error) {
     message.feedbackStatus = oldFeedbackStatus
+    proxy.$modal.msgError(getApiErrorMessage(error) || '反馈失败，请稍后重试')
+  } finally {
+    message.feedbackLoading = false
+  }
+}
+
+/**
+ * 提交 FAQ 回答反馈，再次点击同一按钮表示取消。
+ *
+ * 高亮与计数一律以接口返回的持久化状态为准，失败时不改动本地状态。
+ */
+async function submitFaqAnswerFeedback(message, feedbackStatus) {
+  if (!message.faqId || !message.messageId) return
+  message.feedbackLoading = true
+  console.log('[知识查询] 提交 FAQ 反馈：', {
+    faqId: message.faqId,
+    messageId: message.messageId,
+    feedbackStatus
+  })
+  try {
+    const response = await submitFaqFeedback(message.faqId, message.messageId, feedbackStatus)
+    const data = response.data || {}
+    message.feedbackStatus = Number(data.feedbackStatus) || 0
+    console.log('[知识查询] 提交 FAQ 反馈完成：', {
+      faqId: message.faqId,
+      feedbackStatus: message.feedbackStatus,
+      helpfulCount: data.helpfulCount,
+      unhelpfulCount: data.unhelpfulCount
+    })
+    proxy.$modal.msgSuccess(message.feedbackStatus === 0 ? '已取消反馈' : '反馈成功')
+  } catch (error) {
     proxy.$modal.msgError(getApiErrorMessage(error) || '反馈失败，请稍后重试')
   } finally {
     message.feedbackLoading = false
@@ -763,6 +804,10 @@ async function selectFaq(faq, sourceType) {
       'completed',
       'faq'
     )
+    // 反馈状态由后端持久化在对话记录上，这里只沿用返回值，不做本地猜测。
+    answerMessage.faqId = faqId
+    answerMessage.messageId = typeof response.data?.messageId === 'string' ? response.data.messageId : ''
+    answerMessage.feedbackStatus = Number(response.data?.feedbackStatus) || 0
     messages.value.push(answerMessage)
     faqRetryContext = null
     console.log('[知识查询] FAQ 答案查询完成：', {
@@ -923,14 +968,18 @@ function createMessage(role, text, status, source = role === 'assistant' ? 'ai' 
     source,
     requestId: '',
     answerType: null,
+    faqId: null,
+    messageId: '',
     feedbackStatus: 0,
     feedbackLoading: false,
+    // 实时回答默认允许反馈；历史消息按能否读写单独降级为只读。
+    feedbackEditable: true,
     durationMs: null,
     progress: { status: '', doneList: [], runningList: [] }
   }
 }
 
-/** 将外部历史项转换为页面内部消息，不保留 MongoDB 标识。 */
+/** 将外部历史项转换为页面内部消息，并按持久化状态恢复 FAQ 反馈。 */
 function createHistoryMessage(historyItem) {
   const message = createMessage(historyItem.role, String(historyItem.text || ''), 'completed')
   message.imageUrls = safeStringList(historyItem.image_urls)
@@ -939,6 +988,19 @@ function createHistoryMessage(historyItem) {
   if (historyItem.role === 'assistant') {
     message.requestId = typeof historyItem.request_id === 'string' ? historyItem.request_id.trim() : ''
     message.answerType = normalizeAnswerType(historyItem.answer_type)
+    const feedback = extractHistoryFeedback(historyItem)
+    message.faqId = feedback.faqId
+    message.messageId = feedback.messageId
+    message.feedbackStatus = feedback.feedbackStatus
+    if (feedback.faqId) {
+      // FAQ 记录：能定位到助手消息才允许改写，否则只展示历史结果。
+      message.source = 'faq'
+      message.feedbackEditable = Boolean(feedback.messageId)
+    } else {
+      // 外部 AI 回答的反馈接口尚未接入，历史里只做只读展示。
+      message.source = 'ai'
+      message.feedbackEditable = false
+    }
   }
   return message
 }

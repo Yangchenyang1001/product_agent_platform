@@ -63,6 +63,21 @@ export function getFaqAnswer(id, requestId, sessionId) {
   })
 }
 
+/**
+ * 提交 FAQ 回答的有帮助/无帮助反馈。
+ *
+ * 传入的是本次点击的按钮（1-有帮助 2-无帮助）；再次点击同一按钮表示取消。
+ * 后端按对话记录中的持久化状态判断是否需要加减计数，并返回权威状态。
+ */
+export function submitFaqFeedback(id, messageId, feedbackStatus) {
+  return request({
+    url: `/kmp/questionCluster/${id}/feedback`,
+    method: 'post',
+    data: { messageId, feedbackStatus },
+    headers: { repeatSubmit: false }
+  })
+}
+
 /** 提交当前用户对正常回答的有帮助或无帮助反馈。 */
 export function updateKnowledgeQueryFeedback(requestId, feedbackStatus) {
   return request({

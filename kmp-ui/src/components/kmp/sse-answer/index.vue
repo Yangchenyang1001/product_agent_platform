@@ -72,20 +72,32 @@
     <footer v-if="status !== 'restricted'" class="answer-footer">
       <span v-if="durationMs !== null">响应 {{ formatDuration(durationMs) }}</span>
       <span>{{ time || '--:--' }}</span>
-      <div v-if="canFeedback" class="feedback-actions">
+      <div v-if="showFeedbackActions" class="feedback-actions">
         <el-button
           link
           :type="feedbackStatus === 1 ? 'success' : 'info'"
+          :icon="CircleCheck"
           :loading="feedbackLoading"
+          :disabled="feedbackStatus === 2"
           @click="submitFeedback(1)"
         >有帮助</el-button>
         <el-button
           link
           :type="feedbackStatus === 2 ? 'danger' : 'info'"
+          :icon="CircleClose"
           :loading="feedbackLoading"
+          :disabled="feedbackStatus === 1"
           @click="submitFeedback(2)"
         >无帮助</el-button>
       </div>
+      <el-tag
+        v-else-if="feedbackStateLabel"
+        class="feedback-state"
+        size="small"
+        effect="light"
+        :type="feedbackStatus === 1 ? 'success' : 'danger'"
+        :icon="feedbackStatus === 1 ? CircleCheck : CircleClose"
+      >{{ feedbackStateLabel }}</el-tag>
       <el-button
         v-if="status === 'completed' && displayText"
         link
@@ -98,7 +110,7 @@
 </template>
 
 <script setup>
-import { CircleCheck, CopyDocument, Loading } from '@element-plus/icons-vue'
+import { CircleCheck, CircleClose, CopyDocument, Loading } from '@element-plus/icons-vue'
 import MarkdownContent from '@/components/kmp/markdown-content/index.vue'
 
 const props = defineProps({
@@ -110,8 +122,12 @@ const props = defineProps({
   source: { type: String, default: 'ai' },
   requestId: { type: String, default: '' },
   answerType: { type: Number, default: null },
+  faqId: { type: Number, default: null },
+  messageId: { type: String, default: '' },
   feedbackStatus: { type: Number, default: 0 },
   feedbackLoading: { type: Boolean, default: false },
+  // 历史消息只能展示持久化结果、不能改写时置为 false。
+  feedbackEditable: { type: Boolean, default: true },
   progress: {
     type: Object,
     default: () => ({ status: '', doneList: [], runningList: [] })
@@ -185,12 +201,16 @@ const progressSteps = computed(() => {
 })
 
 const hasProgress = computed(() => props.status === 'streaming' || progressSteps.value.length > 0)
-const canFeedback = computed(() =>
-  props.source === 'ai' &&
-  props.status === 'completed' &&
-  Boolean(displayText.value) &&
-  props.answerType === 0 &&
-  Boolean(props.requestId)
+const canFeedback = computed(() => {
+  if (props.status !== 'completed' || !displayText.value) return false
+  // FAQ 直答的反馈状态存在对话记录上，必须有消息标识才能读写。
+  if (props.source === 'faq') return Boolean(props.faqId) && Boolean(props.messageId)
+  return props.source === 'ai' && props.answerType === 0 && Boolean(props.requestId)
+})
+// 能定位到记录且允许改写时给按钮；否则有持久化结果就展示只读标签。
+const showFeedbackActions = computed(() => canFeedback.value && props.feedbackEditable)
+const feedbackStateLabel = computed(() =>
+  (props.feedbackStatus === 1 ? '有帮助' : props.feedbackStatus === 2 ? '无帮助' : '')
 )
 const progressTitle = computed(() =>
   `处理进度（已完成 ${props.progress.doneList?.length || 0}，进行中 ${props.progress.runningList?.length || 0}）`
@@ -433,6 +453,14 @@ function formatDuration(duration) {
 }
 
 .feedback-actions + .el-button {
+  margin-left: 0;
+}
+
+.feedback-state {
+  margin-left: auto;
+}
+
+.feedback-state + .el-button {
   margin-left: 0;
 }
 
