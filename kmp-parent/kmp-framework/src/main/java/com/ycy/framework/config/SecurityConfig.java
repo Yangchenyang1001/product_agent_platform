@@ -1,8 +1,11 @@
 package com.ycy.framework.config;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -14,8 +17,10 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.web.filter.CorsFilter;
+import com.ycy.framework.config.properties.OpenApiProperties;
 import com.ycy.framework.config.properties.PermitAllUrlProperties;
 import com.ycy.framework.security.filter.JwtAuthenticationTokenFilter;
+import com.ycy.framework.security.filter.OpenApiSignatureFilter;
 import com.ycy.framework.security.handle.AuthenticationEntryPointImpl;
 import com.ycy.framework.security.handle.LogoutSuccessHandlerImpl;
 
@@ -57,6 +62,18 @@ public class SecurityConfig
      */
     @Autowired
     private PermitAllUrlProperties permitAllUrl;
+
+    /**
+     * 开放接口调用方配置
+     */
+    @Autowired
+    private OpenApiProperties openApiProperties;
+
+    /**
+     * 用于开放接口 nonce 去重，防重放
+     */
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
 
 	/**
 	 * 身份验证实现
@@ -104,6 +121,8 @@ public class SecurityConfig
                     // 静态资源，可匿名访问
                     .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js", "/profile/**").permitAll()
                     .requestMatchers("/swagger-ui.html", "/v3/api-docs/**", "/swagger-ui/**", "/druid/**").permitAll()
+                    // 外部系统开放接口匿名放行，实际由 OpenApiSignatureFilter 校验 appId + HMAC 签名
+                    .requestMatchers("/openapi/**").permitAll()
                     // 除上面外的所有请求全部需要鉴权认证
                     .anyRequest().authenticated();
             })
@@ -124,5 +143,21 @@ public class SecurityConfig
     public BCryptPasswordEncoder bCryptPasswordEncoder()
     {
         return new BCryptPasswordEncoder();
+    }
+
+    /**
+     * 开放接口（/openapi/*）的签名校验过滤器。
+     *
+     * <p>注册成普通 Servlet 过滤器而不是放进安全过滤链：URL 只拦 /openapi/*，
+     * 在 CORS 与 JWT 之前执行，未通过签名的请求不进入 Spring Security。</p>
+     */
+    @Bean
+    public FilterRegistrationBean<OpenApiSignatureFilter> openApiSignatureFilterRegistration()
+    {
+        FilterRegistrationBean<OpenApiSignatureFilter> registration =
+                new FilterRegistrationBean<>(new OpenApiSignatureFilter(openApiProperties, stringRedisTemplate));
+        registration.addUrlPatterns("/openapi/*");
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+        return registration;
     }
 }

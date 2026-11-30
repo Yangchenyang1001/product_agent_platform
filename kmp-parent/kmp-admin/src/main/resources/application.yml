@@ -229,6 +229,14 @@ kmp:
     high-score: 0.85
     medium-score: 0.65
     pending-count: 5
+  openapi:
+    # 外部系统调用 /openapi/** 的凭证：一个调用方一把独立密钥，不复用中台用户令牌
+    enabled: true
+    timestamp-tolerance-seconds: 300
+    clients:
+      external-kb:
+        name: 外部知识库
+        api-key: ${KMP_OPENAPI_KB_API_KEY:78a7fe701a25f2ccf281b44d044e37e857b2d41335927d7133dc37a974531737}
   qwen:
     api-key: ${DASHSCOPE_API_KEY:}
     base-url: ${DASHSCOPE_API_BASE_URL:https://dashscope.aliyuncs.com}
