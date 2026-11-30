@@ -186,7 +186,6 @@ public class KnowledgeQuestionClusterMatchServiceImpl implements KnowledgeQuesti
         BigDecimal firstScore = first.getScore();
         log.info("[问题簇检测][第二层：重排判断] questionId={}，第一候选ID={}，得分={}，高分阈值={}，中分阈值={}",
                 question.getId(), first.getCandidate().getId(), firstScore, highScore, mediumScore);
-        log.info("----------------------------------------第二层：向量召回结束-------------------------------------------");
 
         if (firstScore.compareTo(highScore) >= 0) {
             StageOutcome outcome = associateOutcome(taskId, question, first.getCandidate(), operatorUserId, questionMetricDeltas, "关联已有问题簇");
@@ -200,6 +199,7 @@ public class KnowledgeQuestionClusterMatchServiceImpl implements KnowledgeQuesti
                     question.getId(), outcome.clusterId());
             return outcome;
         }
+        log.info("----------------------------------------第二层：向量召回结束-------------------------------------------");
         return StageOutcome.pending(first.getCandidate());
     }
 
