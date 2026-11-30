@@ -752,7 +752,7 @@ async function selectFaq(faq, sourceType) {
     messages.value.push(createMessage('user', standardQuestion, 'completed', 'faq'))
     scrollMessagesToBottom()
 
-    const response = await getFaqAnswer(faqId, requestId)
+    const response = await getFaqAnswer(faqId, requestId, sessionId)
     if (!isCurrentOperation(sessionId, operationVersion)) return
     const standardAnswer = typeof response.data?.standardAnswer === 'string'
       ? response.data.standardAnswer.trim()

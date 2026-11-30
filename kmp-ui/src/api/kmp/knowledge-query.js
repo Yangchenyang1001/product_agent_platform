@@ -52,12 +52,12 @@ export function listSuggestedFaqs(keyword) {
   })
 }
 
-/** 点选 FAQ 后携带幂等请求 ID，由后端鉴权并返回标准答案。 */
-export function getFaqAnswer(id, requestId) {
+/** 点选 FAQ 后携带幂等请求 ID 与对话会话 ID，由后端鉴权并返回标准答案。 */
+export function getFaqAnswer(id, requestId, sessionId) {
   return request({
     url: `/kmp/questionCluster/faq/${id}/answer`,
     method: 'post',
-    data: { requestId },
+    data: { requestId, sessionId },
     // 同一点击失败重试必须复用请求 ID，因此不使用客户端短时重复提交拦截。
     headers: { repeatSubmit: false }
   })
