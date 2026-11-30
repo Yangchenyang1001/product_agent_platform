@@ -81,5 +81,38 @@
     </select>
 
 
+    <!-- 知识缺失是问题簇运营视图，仅返回无帮助与资料缺失拒答合计大于零的记录。 -->
+    <select id="selectKnowledgeMissingPage" resultMap="KnowledgeQuestionClusterResult">
+        SELECT
+        qc.*,
+        ku.knowledge_unit_name,
+        kg.knowledge_group_name
+
+        FROM kmp_knowledge_question_cluster qc
+        INNER JOIN kmp_knowledge_unit ku
+        ON ku.id = qc.knowledge_unit_id
+        AND ku.is_deleted = 0
+
+        INNER JOIN kmp_knowledge_group kg
+        ON kg.id = qc.knowledge_group_id
+        AND kg.is_deleted = 0
+
+        WHERE qc.is_deleted = 0
+
+        AND (COALESCE(qc.unhelpful_count, 0) + COALESCE(qc.refusal_count, 0)) &gt; 0
+
+        <if test="query.knowledgeUnitName != null and query.knowledgeUnitName != ''">
+            AND ku.knowledge_unit_name LIKE CONCAT('%', #{query.knowledgeUnitName}, '%')
+        </if>
+        <if test="query.standardQuestion != null and query.standardQuestion != ''">
+            AND qc.standard_question LIKE CONCAT('%', #{query.standardQuestion}, '%')
+        </if>
+        <if test="query.status != null">
+            AND qc.status = #{query.status}
+        </if>
+        ORDER BY (COALESCE(qc.unhelpful_count, 0) + COALESCE(qc.refusal_count, 0)) DESC,
+        qc.id DESC
+    </select>
+
 
 </mapper>

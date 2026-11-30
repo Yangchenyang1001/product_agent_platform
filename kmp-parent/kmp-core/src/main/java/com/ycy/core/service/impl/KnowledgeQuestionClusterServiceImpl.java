@@ -359,7 +359,9 @@ public class KnowledgeQuestionClusterServiceImpl extends ServiceImpl<KnowledgeQu
         return new int[]{helpfulDelta, unhelpfulDelta};
     }
 
-    /** 读取最新的计数与持久化状态，作为接口返回值。 */
+    /**
+     * 读取最新的计数与持久化状态，作为接口返回值。
+     */
     private KnowledgeFaqModels.KnowledgeFaqFeedbackResult buildFeedbackResult(Long id, String messageId) {
         KnowledgeQuestionCluster current = this.lambdaQuery()
                 .select(KnowledgeQuestionCluster::getId,
@@ -432,6 +434,16 @@ public class KnowledgeQuestionClusterServiceImpl extends ServiceImpl<KnowledgeQu
             log.error("FAQ点击数计数失败，ids={}, error={}", ids, e);
             return false;
         }
+    }
+
+
+    @Override
+    public IPage<KnowledgeQuestionCluster> pageKnowledgeMissing(Page<Object> objectPage, KnowledgeQuestionCluster query) {
+        query.setKnowledgeUnitName(query.getKnowledgeUnitName());
+        query.setStandardQuestion(query.getStandardQuestion());
+
+        IPage<KnowledgeQuestionCluster> result = baseMapper.selectKnowledgeMissingPage(objectPage, query);
+        return result;
     }
 
 

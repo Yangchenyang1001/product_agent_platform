@@ -21,4 +21,6 @@ public interface KnowledgeQuestionClusterMapper extends BaseMapper<KnowledgeQues
     IPage<KnowledgeQuestionCluster> selectQuestionClusterPage(Page<KnowledgeQuestionCluster> page,@Param("query")  KnowledgeQuestionCluster query);
 
     List<KnowledgeQuestionCluster> selectRecommendedFaqs(@Param("itemName")String itemName,@Param("limit") int faqRecommendationLimit);
+
+    IPage<KnowledgeQuestionCluster> selectKnowledgeMissingPage(Page<Object> objectPage,@Param("query") KnowledgeQuestionCluster query);
 }

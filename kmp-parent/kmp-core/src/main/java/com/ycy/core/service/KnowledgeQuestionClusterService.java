@@ -51,4 +51,6 @@ public interface KnowledgeQuestionClusterService extends IService<KnowledgeQuest
      * @return 迁移后的权威状态与最新计数
      */
     KnowledgeFaqModels.KnowledgeFaqFeedbackResult submitFaqFeedback(Long id, KnowledgeFaqModels.KnowledgeFaqFeedbackRequest request);
+
+    IPage<KnowledgeQuestionCluster> pageKnowledgeMissing(Page<Object> objectPage, KnowledgeQuestionCluster query);
 }

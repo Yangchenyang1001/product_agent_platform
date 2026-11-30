@@ -6,7 +6,9 @@ import com.ycy.common.annotation.Log;
 import com.ycy.common.constant.HttpStatus;
 import com.ycy.common.core.controller.BaseController;
 import com.ycy.common.core.domain.AjaxResult;
+import com.ycy.common.core.page.PageDomain;
 import com.ycy.common.core.page.TableDataInfo;
+import com.ycy.common.core.page.TableSupport;
 import com.ycy.common.enums.BusinessType;
 import com.ycy.core.dto.KnowledgeFaqModels;
 import com.ycy.core.entity.KnowledgeQuestionCluster;
@@ -172,15 +174,12 @@ public class KnowledgeQuestionClusterController extends BaseController {
     }
 
 
-
-
-
     @PreAuthorize("@ss.hasPermi('kmp:knowledgeQuery:query')")
     @Log(title = "问题簇响应结果", businessType = BusinessType.UPDATE)
     @PostMapping("/faq/{id}/answer")
     public AjaxResult answer(@PathVariable @Positive(message = "问题簇 ID 不正确") Long id,
                              @RequestBody KnowledgeFaqModels.KnowledgeFaqAnswerRequest request) {
-        KnowledgeFaqModels.KnowledgeFaqAnswer answer= knowledgeQuestionClusterService.answerQuestionCluster(id, request, this.getUserId());
+        KnowledgeFaqModels.KnowledgeFaqAnswer answer = knowledgeQuestionClusterService.answerQuestionCluster(id, request, this.getUserId());
         return AjaxResult.success(answer);
     }
 
@@ -200,5 +199,27 @@ public class KnowledgeQuestionClusterController extends BaseController {
                                @Validated @RequestBody KnowledgeFaqModels.KnowledgeFaqFeedbackRequest request) {
         return AjaxResult.success(knowledgeQuestionClusterService.submitFaqFeedback(id, request));
     }
+
+
+    /**
+     * GET /kmp/questionCluster/missing/list：分页查询知识缺失问题簇。
+     *
+     * @param query 查询条件
+     * @return 按缺失合计降序的若依分页响应
+     */
+    @PreAuthorize("@ss.hasPermi('kmp:knowledgeMissing:list')")
+    @GetMapping("/missing/list")
+    public TableDataInfo missingList(KnowledgeQuestionCluster query) {
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        IPage<KnowledgeQuestionCluster> result = knowledgeQuestionClusterService.pageKnowledgeMissing(
+                new Page<>(pageDomain.getPageNum(), pageDomain.getPageSize()), query);
+        TableDataInfo response = new TableDataInfo(result.getRecords(), result.getTotal());
+        response.setCode(HttpStatus.SUCCESS);
+        response.setMsg("查询成功");
+        return response;
+    }
+
+
+
 
 }
