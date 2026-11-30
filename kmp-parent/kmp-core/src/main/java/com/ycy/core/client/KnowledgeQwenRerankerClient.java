@@ -91,8 +91,7 @@ public class KnowledgeQwenRerankerClient {
 
 
         if (response == null || response.getCode() != null || response.getOutput() == null
-                || response.getOutput().getResults() == null || response.getOutput().getResults().isEmpty())
-        {
+                || response.getOutput().getResults() == null || response.getOutput().getResults().isEmpty()) {
             throw new ServiceException("问题候选重排结果无效");
         }
         /*
@@ -134,24 +133,21 @@ public class KnowledgeQwenRerankerClient {
         return rankedCandidates;
     }
 
-    /** 将百炼 HTTP 错误转换为脱敏业务异常，并保留排障所需的请求标识。 */
-    private ServiceException translateResponseException(RestClientResponseException exception)
-    {
+    /**
+     * 将百炼 HTTP 错误转换为脱敏业务异常，并保留排障所需的请求标识。
+     */
+    private ServiceException translateResponseException(RestClientResponseException exception) {
         String errorCode = null;
         String requestId = null;
-        try
-        {
+        try {
             KnowledgeQwenRerankerModels.Response errorResponse =
                     exception.getResponseBodyAs(KnowledgeQwenRerankerModels.Response.class);
             // 百炼错误响应只提取稳定的错误码和请求 ID，避免把上游响应原文落入日志。
-            if (errorResponse != null)
-            {
+            if (errorResponse != null) {
                 errorCode = errorResponse.getCode();
                 requestId = errorResponse.getRequestId();
             }
-        }
-        catch (RuntimeException parseException)
-        {
+        } catch (RuntimeException parseException) {
             log.debug("解析问题候选重排错误响应失败，reason={}",
                     parseException.getClass().getSimpleName());
         }

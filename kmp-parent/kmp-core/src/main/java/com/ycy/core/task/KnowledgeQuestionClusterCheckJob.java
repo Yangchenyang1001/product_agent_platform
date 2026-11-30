@@ -13,9 +13,11 @@ import java.time.ZoneId;
 public class KnowledgeQuestionClusterCheckJob {
     @Autowired
     private KnowledgeQuestionClusterCheckTaskService taskService;
-    /** 创建上一自然小时任务并在当前 Quartz 工作线程执行。 */
-    public void execute()
-    {
+
+    /**
+     * 创建上一自然小时任务并在当前 Quartz 工作线程执行。
+     */
+    public void execute() {
         Long taskId = taskService.createHourlyTask(LocalDateTime.now(ZoneId.of("Asia/Shanghai")));
         log.info("Quartz 问题簇检测开始，taskId={}", taskId);
         taskService.executeTask(taskId);
