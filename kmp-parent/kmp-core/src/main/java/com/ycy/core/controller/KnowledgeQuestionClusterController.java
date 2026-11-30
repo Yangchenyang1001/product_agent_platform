@@ -176,12 +176,29 @@ public class KnowledgeQuestionClusterController extends BaseController {
 
 
     @PreAuthorize("@ss.hasPermi('kmp:knowledgeQuery:query')")
-    @Log(title = "问题簇取消发布", businessType = BusinessType.UPDATE)
+    @Log(title = "问题簇响应结果", businessType = BusinessType.UPDATE)
     @PostMapping("/faq/{id}/answer")
     public AjaxResult answer(@PathVariable @Positive(message = "问题簇 ID 不正确") Long id,
                              @RequestBody KnowledgeFaqModels.KnowledgeFaqAnswerRequest request) {
         KnowledgeFaqModels.KnowledgeFaqAnswer answer= knowledgeQuestionClusterService.answerQuestionCluster(id, request, this.getUserId());
         return AjaxResult.success(answer);
+    }
+
+    /**
+     * POST /kmp/questionCluster/{id}/feedback：对 FAQ 回答提交有帮助/无帮助反馈。
+     *
+     * <p>再次点击同一按钮表示取消；已经选中一种反馈时不允许直接切换，需先取消。</p>
+     *
+     * @param id      问题簇 ID
+     * @param request 点击的按钮与助手消息标识
+     * @return 迁移后的权威状态与最新计数
+     */
+    @PreAuthorize("@ss.hasPermi('kmp:knowledgeQuery:query')")
+    @Log(title = "FAQ反馈", businessType = BusinessType.UPDATE)
+    @PostMapping("/{id}/feedback")
+    public AjaxResult feedback(@PathVariable @Positive(message = "问题簇 ID 不正确") Long id,
+                               @Validated @RequestBody KnowledgeFaqModels.KnowledgeFaqFeedbackRequest request) {
+        return AjaxResult.success(knowledgeQuestionClusterService.submitFaqFeedback(id, request));
     }
 
 }

@@ -39,4 +39,16 @@ public interface KnowledgeQuestionClusterService extends IService<KnowledgeQuest
     List<KnowledgeFaqModels.KnowledgeFaqItem> listSuggestedFaqs(String keyword);
 
     KnowledgeFaqModels.KnowledgeFaqAnswer answerQuestionCluster(Long id, KnowledgeFaqModels.KnowledgeFaqAnswerRequest request, Long userId);
+
+    /**
+     * 提交 FAQ 回答的有帮助/无帮助反馈。
+     *
+     * <p>同一按钮再次点击表示取消；已选中一种反馈时不允许直接切换，
+     * 计数随之 +1 或 -1，状态持久化在对话记录上。</p>
+     *
+     * @param id      问题簇 ID
+     * @param request 点击的按钮与助手消息标识
+     * @return 迁移后的权威状态与最新计数
+     */
+    KnowledgeFaqModels.KnowledgeFaqFeedbackResult submitFaqFeedback(Long id, KnowledgeFaqModels.KnowledgeFaqFeedbackRequest request);
 }

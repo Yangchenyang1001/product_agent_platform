@@ -12,7 +12,7 @@ import java.util.List;
  *
  * <p>字段与外部服务写入的文档保持一致：{@code session_id} / {@code role} /
  * {@code text} / {@code rewritten_query} / {@code item_names} / {@code image_urls} /
- * {@code ts}，额外增加 {@code source_type} 标明来源。</p>
+ * {@code ts} / {@code params}，额外增加 {@code source_type} 标明来源。</p>
  *
  * <p>FAQ 直答不经过外部知识库检索，不会由外部服务写记录，
  * 因此由中台按同一结构补写「用户提问 + 助手回答」两条文档。</p>
@@ -65,4 +65,13 @@ public class ChatMessageDocument {
     /** 来源标识，用于区分外部知识库生成与中台 FAQ 直答。 */
     @Field("source_type")
     private String sourceType;
+
+    /**
+     * 外部知识库与中台共用的扩展参数，JSON 字符串。
+     *
+     * <p>FAQ 直答的助手消息用它记录 {@code faq_id} 与 {@code feedback_status}（0-未反馈、
+     * 1-有帮助、2-无帮助），外部历史接口原样返回，前端解析后恢复反馈高亮。</p>
+     */
+    @Field("params")
+    private String params;
 }

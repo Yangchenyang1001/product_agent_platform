@@ -3,7 +3,9 @@ package com.ycy.core.service.impl;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.ycy.common.exception.ServiceException;
 import com.ycy.core.client.FaqSearchClient;
+import com.ycy.core.constant.KnowledgeQueryConstants;
 import com.ycy.core.constant.QuestionClusterConstants;
 import com.ycy.core.dto.KnowledgeFaqModels;
 import com.ycy.core.entity.KnowledgeGroup;
@@ -277,18 +279,135 @@ public class KnowledgeQuestionClusterServiceImpl extends ServiceImpl<KnowledgeQu
         answer.setStandardAnswer(cluster.getStandardAnswer());
 
         // FAQ 直答不经过外部知识库检索，这里按外部库同一结构补写对话记录，避免历史会话缺档。
-        chatMessageRecordService.recordFaqAnswer(
+        String messageId = chatMessageRecordService.recordFaqAnswer(
                 request.getSessionId(),
                 request.getRequestId(),
                 cluster.getId(),
                 cluster.getStandardQuestion(),
                 cluster.getStandardAnswer()
         );
+        // 反馈状态挂在助手消息上，前端据此提交反馈；写入失败时不提供反馈入口。
+        answer.setMessageId(messageId);
+        answer.setFeedbackStatus(KnowledgeQueryConstants.FEEDBACK_NONE);
 
         //控制点击数增加
         updateFaqClickCount(List.of(id));
 
         return answer;
+    }
+
+    @Override
+    public KnowledgeFaqModels.KnowledgeFaqFeedbackResult submitFaqFeedback(
+            Long id, KnowledgeFaqModels.KnowledgeFaqFeedbackRequest request) {
+        int target = request.getFeedbackStatus();
+        if (target != KnowledgeQueryConstants.FEEDBACK_HELPFUL
+                && target != KnowledgeQueryConstants.FEEDBACK_UNHELPFUL) {
+            throw new ServiceException("反馈类型不正确");
+        }
+        KnowledgeQuestionCluster cluster = this.lambdaQuery()
+                .select(KnowledgeQuestionCluster::getId)
+                .eq(KnowledgeQuestionCluster::getId, id)
+                .eq(KnowledgeQuestionCluster::getStatus, QuestionClusterConstants.STATUS_PUBLISHED)
+                .one();
+        if (cluster == null) {
+            throw new ServiceException("该 FAQ 已失效");
+        }
+
+        ChatMessageRecordService.FeedbackSnapshot snapshot = chatMessageRecordService.findFeedback(request.getMessageId());
+        if (snapshot == null) {
+            throw new ServiceException("反馈记录不存在，请刷新后重试");
+        }
+        int previous = snapshot.status();
+        // 互斥：已选一种时不允许直接切到另一种，前端会禁用按钮，这里兜底。
+        if (previous != KnowledgeQueryConstants.FEEDBACK_NONE && previous != target) {
+            throw new ServiceException("请先取消已有反馈");
+        }
+        // 再次点击同一按钮表示取消。
+        int newStatus = previous == target ? KnowledgeQueryConstants.FEEDBACK_NONE : target;
+
+        // faq_id 与状态一起写回 params，外部历史接口读到的就是最新值。
+        if (!chatMessageRecordService.compareAndSetFeedback(
+                request.getMessageId(), snapshot.params(), id, newStatus)) {
+            // 并发下已被其他请求改写，返回持久化后的权威状态，避免重复计数。
+            log.info("FAQ 反馈状态已被并发修改，直接返回当前状态，id={}, messageId={}", id, request.getMessageId());
+            return buildFeedbackResult(id, request.getMessageId());
+        }
+
+        int[] deltas = feedbackDeltas(previous, newStatus);
+        updateFeedbackCount(id, deltas[0], deltas[1]);
+        return buildFeedbackResult(id, request.getMessageId());
+    }
+
+    /**
+     * 计算一次反馈迁移对两个计数器的增量。
+     *
+     * <p>由于反馈互斥，正常迁移只会有一个方向非零；取消时对应计数器减一。</p>
+     */
+    static int[] feedbackDeltas(int oldStatus, int newStatus) {
+        int helpfulDelta = 0;
+        int unhelpfulDelta = 0;
+        if (newStatus == KnowledgeQueryConstants.FEEDBACK_HELPFUL) {
+            helpfulDelta++;
+        } else if (newStatus == KnowledgeQueryConstants.FEEDBACK_UNHELPFUL) {
+            unhelpfulDelta++;
+        }
+        if (oldStatus == KnowledgeQueryConstants.FEEDBACK_HELPFUL) {
+            helpfulDelta--;
+        } else if (oldStatus == KnowledgeQueryConstants.FEEDBACK_UNHELPFUL) {
+            unhelpfulDelta--;
+        }
+        return new int[]{helpfulDelta, unhelpfulDelta};
+    }
+
+    /** 读取最新的计数与持久化状态，作为接口返回值。 */
+    private KnowledgeFaqModels.KnowledgeFaqFeedbackResult buildFeedbackResult(Long id, String messageId) {
+        KnowledgeQuestionCluster current = this.lambdaQuery()
+                .select(KnowledgeQuestionCluster::getId,
+                        KnowledgeQuestionCluster::getHelpfulCount,
+                        KnowledgeQuestionCluster::getUnhelpfulCount)
+                .eq(KnowledgeQuestionCluster::getId, id)
+                .one();
+        KnowledgeFaqModels.KnowledgeFaqFeedbackResult result = new KnowledgeFaqModels.KnowledgeFaqFeedbackResult();
+        result.setId(id);
+        ChatMessageRecordService.FeedbackSnapshot latest = chatMessageRecordService.findFeedback(messageId);
+        result.setFeedbackStatus(latest == null ? KnowledgeQueryConstants.FEEDBACK_NONE : latest.status());
+        result.setHelpfulCount(current == null || current.getHelpfulCount() == null ? 0L : current.getHelpfulCount());
+        result.setUnhelpfulCount(current == null || current.getUnhelpfulCount() == null ? 0L : current.getUnhelpfulCount());
+        return result;
+    }
+
+    /**
+     * 按增量更新反馈计数；减一用 GREATEST 兜底，避免历史脏数据出现负数。
+     *
+     * <p>单条 UPDATE 完成，不写 update_time/update_user_id，防止点击把列表顺序打乱。</p>
+     */
+    private void updateFeedbackCount(Long id, int helpfulDelta, int unhelpfulDelta) {
+        try {
+            if (helpfulDelta > 0) {
+                this.lambdaUpdate()
+                        .eq(KnowledgeQuestionCluster::getId, id)
+                        .setSql(" helpful_count = COALESCE(helpful_count, 0) + 1 ")
+                        .update();
+            } else if (helpfulDelta < 0) {
+                this.lambdaUpdate()
+                        .eq(KnowledgeQuestionCluster::getId, id)
+                        .setSql(" helpful_count = GREATEST(COALESCE(helpful_count, 0) - 1, 0) ")
+                        .update();
+            } else if (unhelpfulDelta > 0) {
+                this.lambdaUpdate()
+                        .eq(KnowledgeQuestionCluster::getId, id)
+                        .setSql(" unhelpful_count = COALESCE(unhelpful_count, 0) + 1 ")
+                        .update();
+            } else if (unhelpfulDelta < 0) {
+                this.lambdaUpdate()
+                        .eq(KnowledgeQuestionCluster::getId, id)
+                        .setSql(" unhelpful_count = GREATEST(COALESCE(unhelpful_count, 0) - 1, 0) ")
+                        .update();
+            }
+        } catch (RuntimeException exception) {
+            log.error("FAQ反馈计数更新失败，id={}, helpfulDelta={}, unhelpfulDelta={}",
+                    id, helpfulDelta, unhelpfulDelta, exception);
+        }
     }
 
     private boolean updateExposureCount(List<Long> ids) {
