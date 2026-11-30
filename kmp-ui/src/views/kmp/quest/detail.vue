@@ -149,7 +149,20 @@
             </el-form-item>
           </el-col>
           <el-col :span="24">
-            <el-form-item label="标准答案" prop="standardAnswer">
+            <el-form-item prop="standardAnswer">
+              <template #label>
+                <div class="answer-label-row">
+                  <span>标准答案</span>
+                  <el-button
+                    v-if="mode === 'edit'"
+                    link
+                    type="primary"
+                    icon="MagicStick"
+                    :disabled="!form.standardQuestion?.trim()"
+                    @click="openGenerateAnswerDialog"
+                  >生成答案</el-button>
+                </div>
+              </template>
               <el-input
                 v-model="form.standardAnswer"
                 type="textarea"
@@ -193,6 +206,15 @@
         </el-table>
       </el-card>
     </template>
+
+    <GenerateAnswerDialog
+      v-model="generateAnswerVisible"
+      :cluster-id="form.id"
+      :question="form.standardQuestion"
+      :knowledge-group-id="form.knowledgeGroupId"
+      :knowledge-unit-id="form.knowledgeUnitId"
+      @confirm="handleGeneratedAnswerConfirm"
+    />
   </div>
 </template>
 
@@ -208,6 +230,7 @@ import {
   unpublishQuestionCluster,
   updateQuestionCluster
 } from '@/api/kmp/question-cluster'
+import GenerateAnswerDialog from '@/components/kmp/generate-answer-dialog/index.vue'
 
 const { proxy } = getCurrentInstance()
 const route = useRoute()
@@ -219,6 +242,7 @@ const generating = ref(false)
 const retryingVector = ref(false)
 const statusSubmitting = ref(false)
 const formRef = ref()
+const generateAnswerVisible = ref(false)
 const knowledgeGroupOptions = ref([])
 const knowledgeUnitOptions = ref([])
 const mode = computed(() => String(route.query.mode || ''))
@@ -438,6 +462,22 @@ async function handleGenerateAnswer() {
   }
 }
 
+/** 打开生成答案弹窗：过程与结果都在弹窗里，点确定才回填。 */
+function openGenerateAnswerDialog() {
+  if (!form.standardQuestion?.trim()) {
+    proxy.$modal.msgWarning('请先填写标准问题')
+    return
+  }
+  generateAnswerVisible.value = true
+}
+
+/** 弹窗确认后回填标准答案，只改页面内容，仍需手工保存。 */
+function handleGeneratedAnswerConfirm(answer) {
+  form.standardAnswer = answer
+  formRef.value?.clearValidate('standardAnswer')
+  proxy.$modal.msgSuccess('已回填到标准答案，请确认后保存')
+}
+
 /** 重试失败的问题向量同步。 */
 async function handleRetryVector() {
   retryingVector.value = true
@@ -630,6 +670,13 @@ onMounted(initializePage)
 
 .answer-tip {
   margin: -8px 0 16px;
+}
+
+.answer-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
 }
 
 .section-heading {
