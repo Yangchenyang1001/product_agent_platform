@@ -13,7 +13,7 @@ import com.ycy.common.core.controller.BaseController;
  * @since 2026-11-19
  */
 @RestController
-@RequestMapping("/knowledgeQueryLog")
+@RequestMapping("/kmp/knowledgeQueryLog")
 public class KnowledgeQueryLogController extends BaseController {
 
 }

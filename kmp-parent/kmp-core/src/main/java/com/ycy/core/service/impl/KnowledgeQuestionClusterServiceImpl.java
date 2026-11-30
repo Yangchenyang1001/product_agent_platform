@@ -10,6 +10,7 @@ import com.ycy.core.entity.KnowledgeGroup;
 import com.ycy.core.entity.KnowledgeQuestionCluster;
 import com.ycy.core.entity.KnowledgeUnit;
 import com.ycy.core.mapper.KnowledgeQuestionClusterMapper;
+import com.ycy.core.service.ChatMessageRecordService;
 import com.ycy.core.service.KnowledgeGroupService;
 import com.ycy.core.service.KnowledgeQuestionClusterService;
 import com.ycy.core.service.KnowledgeQuestionClusterVectorService;
@@ -42,6 +43,9 @@ public class KnowledgeQuestionClusterServiceImpl extends ServiceImpl<KnowledgeQu
 
     @Autowired
     private KnowledgeQuestionClusterVectorService knowledgeQuestionClusterVectorService;
+
+    @Autowired
+    private ChatMessageRecordService chatMessageRecordService;
 
 
     /**
@@ -271,6 +275,15 @@ public class KnowledgeQuestionClusterServiceImpl extends ServiceImpl<KnowledgeQu
         answer.setId(cluster.getId());
         answer.setStandardQuestion(cluster.getStandardQuestion());
         answer.setStandardAnswer(cluster.getStandardAnswer());
+
+        // FAQ 直答不经过外部知识库检索，这里按外部库同一结构补写对话记录，避免历史会话缺档。
+        chatMessageRecordService.recordFaqAnswer(
+                request.getSessionId(),
+                request.getRequestId(),
+                cluster.getId(),
+                cluster.getStandardQuestion(),
+                cluster.getStandardAnswer()
+        );
 
         //控制点击数增加
         updateFaqClickCount(List.of(id));

@@ -31,7 +31,7 @@ public class KnowledgeQueryLog implements Serializable {
     /**
      * 当次查询使用的改写问题。
      */
-    private String rewirttenQuery; //TODO  数据库表里没有这个字段
+    private String rewirttenQuery;
 
     /**
      * 发起查询的平台用户ID
@@ -81,12 +81,12 @@ public class KnowledgeQueryLog implements Serializable {
     /**
      * 问题簇检测状态：0-待检测，1-已完成，2-已跳过。
      */
-    private Integer clusterCheckStatus; //TODO  数据库表里没有这个字段
+    private Integer clusterCheckStatus;
 
     /**
      * 检测后关联或创建的问题簇 ID。
      */
-    private Long questionClusterId; //TODO  数据库表里没有这个字段
+    private Long questionClusterId;
 
     /**
      * 创建时间

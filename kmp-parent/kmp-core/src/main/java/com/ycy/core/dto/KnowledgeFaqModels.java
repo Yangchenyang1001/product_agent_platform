@@ -28,6 +28,11 @@ public final class KnowledgeFaqModels {
         @NotBlank(message = "请求 ID 不能为空")
         @Size(max = 128, message = "请求 ID 不能超过128个字符")
         private String requestId;
+
+        /** 对话会话 ID，由前端在外部会话就绪后透传，用于写入对话记录。 */
+        @NotBlank(message = "会话 ID 不能为空")
+        @Size(max = 128, message = "会话 ID 不能超过128个字符")
+        private String sessionId;
     }
 
     /**

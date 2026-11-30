@@ -91,13 +91,21 @@ spring:
           max-active: 8
           # #连接池最大阻塞等待时间（使用负值表示没有限制）
           max-wait: -1ms
+    # mongodb 配置：FAQ 直答与外部知识库共用 chat_message 集合，超时压到 2s 避免拖垮接口
+    mongodb:
+      uri: "${KMP_MONGO_URI:mongodb://localhost:27017/kb001?connectTimeoutMS=2000&serverSelectionTimeoutMS=2000}"
   ai:
     openai:
-      api-key: ${OPENAI_API_KEY:xxx}
-      base-url: ${OPENAI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      # 不再读 OPENAI_* 环境变量：本机残留的代理地址会劫持链路（403 insufficient_balance 是代理报的）
+      # key 默认复用 kmp.qwen.api-key，同一把百炼 key 只存一处
+      api-key: ${KMP_CHAT_API_KEY:${kmp.qwen.api-key}}
+      # 默认用控制台「按量付费」专属 Base URL（dashscope 老域名 2026-09-30 起进入维护）
+      base-url: ${KMP_CHAT_BASE_URL:https://llm-yblj867mymd537cs.cn-beijing.maas.aliyuncs.com/compatible-mode/v1}
       chat:
+        # base-url 已含 /v1（环境变量或默认值），Spring AI 默认路径 /v1/chat/completions 会拼出 /v1/v1，故去掉前缀
+        completions-path: /chat/completions
         options:
-          model: qwen3.8-flash
+          model: qwen-flash
           temperature: 0
 
 # token配置
