@@ -97,13 +97,14 @@ export function unpublishQuestionCluster(id) {
  *   → { task_id, session_id }（该接口不写会话历史）
  * GET {QUERY_BASE}/stream/{task_id}
  *   event: progress  data: { status, done_list: string[], running_list: string[] }
+ *   event: tokens    data: { node, input_tokens, output_tokens }
  *   event: delta     data: { delta: string }
- *   event: final     data: { answer, status, error, result_type }（兼容 final_answer）
+ *   event: final     data: { answer, status, error, result_type, tokens?, total_tokens }（兼容 final_answer）
  * </pre>
  *
  * @param {number|string} id 问题簇 ID（外部接口不依赖，保留以兼容调用方）
  * @param {{ standardQuestion: string, knowledgeGroupId?: number, knowledgeUnitId?: number }} payload
- * @param {{ onStage: Function, onDelta: Function, onDone: Function, onError: Function }} handlers
+ * @param {{ onStage: Function, onTokens?: Function, onDelta: Function, onDone: Function, onError: Function }} handlers
  * @returns {{ stop: Function }} 关闭句柄，弹窗关闭时调用
  */
 export function openGenerateAnswerStream(id, payload, handlers) {
@@ -140,6 +141,10 @@ export function openGenerateAnswerStream(id, payload, handlers) {
           const data = parseStreamData(event)
           if (data) handlers.onStage({ doneList: data.done_list, runningList: data.running_list })
         },
+        onTokens: event => {
+          const data = parseStreamData(event)
+          if (data) handlers.onTokens?.(data)
+        },
         onDelta: event => {
           const data = parseStreamData(event)
           if (typeof data?.delta === 'string' && data.delta) handlers.onDelta({ text: data.delta })
@@ -155,7 +160,7 @@ export function openGenerateAnswerStream(id, payload, handlers) {
             const reason = typeof data.error === 'string' && data.error ? data.error : '外部知识库未返回有效答案'
             handlers.onError(new Error(reason))
           } else {
-            handlers.onDone({ answer })
+            handlers.onDone({ answer, nodeTokens: data.tokens || data.node_tokens || null, totalTokens: data.total_tokens || null })
           }
           // 终态后主动关闭，避免服务端断连触发 onerror 覆盖结果。
           handle.stop()
