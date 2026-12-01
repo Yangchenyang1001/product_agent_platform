@@ -13,7 +13,6 @@
     <template #header>
       <div class="dialog-heading">
         <span class="dialog-title">生成标准答案</span>
-        <el-tag v-if="mockMode" size="small" type="warning" effect="plain">演示数据</el-tag>
       </div>
     </template>
 
@@ -62,10 +61,7 @@
 
 <script setup name="GenerateAnswerDialog">
 import { CircleCheck, Loading, MoreFilled } from '@element-plus/icons-vue'
-import {
-  isGenerateAnswerMock,
-  openGenerateAnswerStream
-} from '@/api/kmp/question-cluster'
+import { openGenerateAnswerStream } from '@/api/kmp/question-cluster'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -77,7 +73,6 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'confirm'])
 
-const mockMode = isGenerateAnswerMock()
 const running = ref(false)
 const answerText = ref('')
 const errorMessage = ref('')

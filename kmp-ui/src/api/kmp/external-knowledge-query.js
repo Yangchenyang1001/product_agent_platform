@@ -22,6 +22,12 @@ export async function submitExternalKnowledgeQuery(submitForm) {
   return response.data
 }
 
+/** 提交标准答案生成任务（不写会话历史，流式后续同 /query）。 */
+export async function submitExternalStandardQuery(submitForm) {
+  const response = await externalRequest.post('/standard_query', submitForm)
+  return response.data
+}
+
 /** 建立知识查询 SSE 连接并绑定正式事件。 */
 export function openKnowledgeQueryStream(taskId, handlers) {
   const streamUrl = `${queryApiBase}/stream/${encodeURIComponent(taskId)}`
