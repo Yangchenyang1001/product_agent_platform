@@ -4,11 +4,14 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.ycy.common.exception.ServiceException;
+import com.ycy.common.utils.SecurityUtils;
 import com.ycy.core.client.FaqSearchClient;
 import com.ycy.core.constant.KnowledgeQueryConstants;
 import com.ycy.core.constant.QuestionClusterConstants;
+import com.ycy.core.domain.mongo.ChatMessageDocument;
 import com.ycy.core.dto.KnowledgeFaqModels;
 import com.ycy.core.entity.KnowledgeGroup;
+import com.ycy.core.entity.KnowledgeQuerySession;
 import com.ycy.core.entity.KnowledgeQuestionCluster;
 import com.ycy.core.entity.KnowledgeUnit;
 import com.ycy.core.mapper.KnowledgeQuestionClusterMapper;
@@ -16,12 +19,14 @@ import com.ycy.core.service.ChatMessageRecordService;
 import com.ycy.core.service.KnowledgeGroupService;
 import com.ycy.core.service.KnowledgeQuestionClusterService;
 import com.ycy.core.service.KnowledgeQuestionClusterVectorService;
+import com.ycy.core.service.KnowledgeQuerySessionService;
 import com.ycy.core.service.KnowledgeUnitService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -48,6 +53,9 @@ public class KnowledgeQuestionClusterServiceImpl extends ServiceImpl<KnowledgeQu
 
     @Autowired
     private ChatMessageRecordService chatMessageRecordService;
+
+    @Autowired
+    private KnowledgeQuerySessionService knowledgeQuerySessionService;
 
 
     /**
@@ -317,6 +325,19 @@ public class KnowledgeQuestionClusterServiceImpl extends ServiceImpl<KnowledgeQu
         if (snapshot == null) {
             throw new ServiceException("反馈记录不存在，请刷新后重试");
         }
+        // 归属校验：会话必须是当前用户创建的，文案与“不存在”一致，防探测。
+        if (!ownsMessageSession(snapshot.sessionId())) {
+            throw new ServiceException("反馈记录不存在，请刷新后重试");
+        }
+        // 绑定校验：params 里的 faq_id 必须等于本次提交的 FAQ，堵“给 A 点反馈记到 B 上”。
+        if (snapshot.faqId() == null || !snapshot.faqId().equals(id)) {
+            throw new ServiceException("反馈记录不存在，请刷新后重试");
+        }
+        // 类型白名单：只评中台补写的 FAQ 直答助手消息，拒答/澄清等一律不可。
+        if (!ChatMessageDocument.SOURCE_PRODUCT_AGENT_PLATFORM.equals(snapshot.sourceType())
+                || !ChatMessageDocument.ROLE_ASSISTANT.equals(snapshot.role())) {
+            throw new ServiceException("该回答不支持反馈");
+        }
         int previous = snapshot.status();
         // 互斥：已选一种时不允许直接切到另一种，前端会禁用按钮，这里兜底。
         if (previous != KnowledgeQueryConstants.FEEDBACK_NONE && previous != target) {
@@ -336,6 +357,24 @@ public class KnowledgeQuestionClusterServiceImpl extends ServiceImpl<KnowledgeQu
         int[] deltas = feedbackDeltas(previous, newStatus);
         updateFeedbackCount(id, deltas[0], deltas[1]);
         return buildFeedbackResult(id, request.getMessageId());
+    }
+
+    /** 判断消息所属会话是否由当前用户创建；会话 ID 非法或缺失一律按不归属处理。 */
+    private boolean ownsMessageSession(String sessionId) {
+        if (!StringUtils.hasText(sessionId)) {
+            return false;
+        }
+        final long sessionKey;
+        try {
+            sessionKey = Long.parseLong(sessionId.trim());
+        } catch (NumberFormatException exception) {
+            return false;
+        }
+        KnowledgeQuerySession session = knowledgeQuerySessionService.lambdaQuery()
+                .select(KnowledgeQuerySession::getId, KnowledgeQuerySession::getCreateUserId)
+                .eq(KnowledgeQuerySession::getId, sessionKey)
+                .one();
+        return session != null && SecurityUtils.getUserId().equals(session.getCreateUserId());
     }
 
     /**

@@ -43,10 +43,14 @@ public class ChatMessageRecordService {
     /**
      * 助手消息的反馈快照，读取与写回都围绕它进行。
      *
-     * @param status 归一后的反馈状态：0-未反馈、1-有帮助、2-无帮助
-     * @param params 原始的 params JSON 字符串，可能为 {@code null}
+     * @param status     归一后的反馈状态：0-未反馈、1-有帮助、2-无帮助
+     * @param params     原始的 params JSON 字符串，可能为 {@code null}
+     * @param faqId      params 解析出的 faq_id，缺失为 {@code null}，用于绑定校验
+     * @param sessionId  消息所属会话 ID，用于归属校验
+     * @param sourceType 消息来源，用于答案类型白名单
+     * @param role       消息角色，仅助手消息可反馈
      */
-    public record FeedbackSnapshot(int status, String params) {
+    public record FeedbackSnapshot(int status, String params, Long faqId, String sessionId, String sourceType, String role) {
     }
 
     /**
@@ -98,14 +102,15 @@ public class ChatMessageRecordService {
         }
         try {
             Query query = new Query(Criteria.where("_id").is(messageId));
-            query.fields().include("params");
+            query.fields().include("params", "session_id", "source_type", "role");
             ChatMessageDocument message = mongoTemplate.findOne(query, ChatMessageDocument.class,
                     ChatMessageDocument.COLLECTION_NAME);
             if (message == null) {
                 return null;
             }
             // 反馈状态只存在 params 里，解析失败或缺失都按未反馈处理。
-            return new FeedbackSnapshot(parseFeedbackStatus(message.getParams()), message.getParams());
+            return new FeedbackSnapshot(parseFeedbackStatus(message.getParams()), message.getParams(),
+                    parseFaqId(message.getParams()), message.getSessionId(), message.getSourceType(), message.getRole());
         } catch (RuntimeException exception) {
             log.error("读取对话记录反馈状态失败，messageId={}", messageId, exception);
             return null;
@@ -184,6 +189,23 @@ public class ChatMessageRecordService {
                     ? status : KnowledgeQueryConstants.FEEDBACK_NONE;
         } catch (JsonProcessingException exception) {
             return KnowledgeQueryConstants.FEEDBACK_NONE;
+        }
+    }
+
+    /** 从 params 解析 faq_id；缺失、非法 JSON 或非整数都返回 {@code null}，由调用方拒绝。 */
+    static Long parseFaqId(String params) {
+        if (!StringUtils.hasText(params)) {
+            return null;
+        }
+        try {
+            JsonNode parsed = OBJECT_MAPPER.readTree(params);
+            if (parsed == null || !parsed.isObject()) {
+                return null;
+            }
+            JsonNode faqId = parsed.path("faq_id");
+            return faqId.isIntegralNumber() ? faqId.asLong() : null;
+        } catch (JsonProcessingException exception) {
+            return null;
         }
     }
 

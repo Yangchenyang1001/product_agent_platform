@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -64,6 +65,17 @@ class ChatMessageRecordServiceParamsTest {
         assertEquals(0, ChatMessageRecordService.parseFeedbackStatus("not-json"));
         assertEquals(0, ChatMessageRecordService.parseFeedbackStatus("[1]"));
         assertEquals(0, ChatMessageRecordService.parseFeedbackStatus("{}"));
+    }
+
+    @Test
+    void parseFaqIdOnlyIntegral() {
+        assertEquals(42L, ChatMessageRecordService.parseFaqId("{\"faq_id\":42}"));
+        assertNull(ChatMessageRecordService.parseFaqId(null));
+        assertNull(ChatMessageRecordService.parseFaqId("  "));
+        assertNull(ChatMessageRecordService.parseFaqId("{}"));
+        assertNull(ChatMessageRecordService.parseFaqId("{\"faq_id\":\"42\"}"));
+        assertNull(ChatMessageRecordService.parseFaqId("{\"faq_id\":1.5}"));
+        assertNull(ChatMessageRecordService.parseFaqId("not-json"));
     }
 
     @Test
