@@ -63,6 +63,8 @@
                 :time="message.time"
                 :duration-ms="message.durationMs"
                 :progress="message.progress"
+                :node-tokens="message.nodeTokens"
+                :total-tokens="message.totalTokens"
                 :source="message.source"
                 :request-id="message.requestId"
                 :answer-type="message.answerType"
@@ -238,11 +240,12 @@ import {
   clearExternalKnowledgeQueryHistory,
   getExternalKnowledgeQueryHistory,
   isKnowledgeQueryApiConfigured,
+  normalizeTokenUsage,
   openKnowledgeQueryStream,
   submitExternalKnowledgeQuery
 } from '@/api/kmp/external-knowledge-query'
 import useUserStore from '@/store/modules/user'
-import { extractHistoryFeedback } from '@/utils/knowledge-history'
+import { extractHistoryFeedback, extractHistoryTokens } from '@/utils/knowledge-history'
 
 const { proxy } = getCurrentInstance()
 const userStore = useUserStore()
@@ -562,6 +565,7 @@ function connectKnowledgeQueryStream(taskId, sessionId, assistantMessage, operat
   eventSource.value = openKnowledgeQueryStream(taskId, {
     onReady: event => handleReady(event, taskId, sessionId, operationVersion),
     onProgress: event => handleProgress(event, assistantMessage, sessionId, operationVersion),
+    onTokens: event => handleTokens(event, assistantMessage, sessionId, operationVersion),
     onDelta: event => handleDelta(event, assistantMessage, sessionId, operationVersion),
     onFinal: event => handleFinal(event, taskId, assistantMessage, sessionId, operationVersion),
     onError: () => handleStreamError(taskId, assistantMessage, sessionId, operationVersion)
@@ -589,6 +593,19 @@ function handleProgress(event, assistantMessage, sessionId, operationVersion) {
   }
 }
 
+/** tokens 按节点累计用量，节点名与进度列表一致，供进度行展示。 */
+function handleTokens(event, assistantMessage, sessionId, operationVersion) {
+  if (!isCurrentOperation(sessionId, operationVersion) || finalReceived) return
+  const eventData = parseEventData(event, 'tokens')
+  const usage = normalizeTokenUsage(eventData)
+  if (!usage || typeof eventData.node !== 'string' || !eventData.node) return
+  const previous = assistantMessage.nodeTokens?.[eventData.node] || { input: 0, output: 0 }
+  assistantMessage.nodeTokens = {
+    ...assistantMessage.nodeTokens,
+    [eventData.node]: { input: previous.input + usage.input, output: previous.output + usage.output }
+  }
+}
+
 /** delta 只追加字符串增量，保持服务端到达顺序。 */
 function handleDelta(event, assistantMessage, sessionId, operationVersion) {
   if (!isCurrentOperation(sessionId, operationVersion) || finalReceived) return
@@ -611,6 +628,17 @@ function handleFinal(event, taskId, assistantMessage, sessionId, operationVersio
   assistantMessage.requestId = String(taskId)
   assistantMessage.answerType = normalizeAnswerType(eventData.answer_type)
   assistantMessage.feedbackStatus = 0
+  // final 携带全量统计：节点明细以服务端为准覆盖累计值，总量直接展示。
+  const finalNodeMap = eventData.tokens || eventData.node_tokens
+  if (finalNodeMap && typeof finalNodeMap === 'object') {
+    const merged = {}
+    for (const [name, value] of Object.entries(finalNodeMap)) {
+      const usage = normalizeTokenUsage(value)
+      if (usage) merged[name] = usage
+    }
+    if (Object.keys(merged).length) assistantMessage.nodeTokens = merged
+  }
+  assistantMessage.totalTokens = normalizeTokenUsage(eventData.total_tokens) || assistantMessage.totalTokens
 
   if (restricted) {
     assistantMessage.text = '相关知识无访问权限'
@@ -975,6 +1003,8 @@ function createMessage(role, text, status, source = role === 'assistant' ? 'ai' 
     // 实时回答默认允许反馈；历史消息按能否读写单独降级为只读。
     feedbackEditable: true,
     durationMs: null,
+    nodeTokens: null,
+    totalTokens: null,
     progress: { status: '', doneList: [], runningList: [] }
   }
 }
@@ -1000,6 +1030,13 @@ function createHistoryMessage(historyItem) {
       // 外部 AI 回答的反馈接口尚未接入，历史里只做只读展示。
       message.source = 'ai'
       message.feedbackEditable = false
+    }
+    const tokens = extractHistoryTokens(historyItem)
+    if (tokens) {
+      message.nodeTokens = tokens.nodeTokens
+      message.totalTokens = tokens.totalTokens
+      // 历史没有实时进度，用有用量的节点补一份已完成列表，复用实时气泡的展示。
+      message.progress = { status: 'completed', doneList: Object.keys(tokens.nodeTokens), runningList: [] }
     }
   }
   return message

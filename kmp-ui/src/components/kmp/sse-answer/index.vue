@@ -64,13 +64,19 @@
             <Loading v-else class="is-loading" />
           </el-icon>
           <span>{{ step.name }}</span>
-          <small>{{ step.state === 'completed' ? '已完成' : '处理中' }}</small>
+          <span class="step-meta">
+            <small v-if="stepTokens(step.name)" class="step-tokens">
+              输入 {{ stepTokens(step.name).input }} token · 输出 {{ stepTokens(step.name).output }} token
+            </small>
+            <small>{{ step.state === 'completed' ? '已完成' : '处理中' }}</small>
+          </span>
         </div>
       </el-collapse-item>
     </el-collapse>
 
     <footer v-if="status !== 'restricted'" class="answer-footer">
       <span v-if="durationMs !== null">响应 {{ formatDuration(durationMs) }}</span>
+      <span v-if="tokenSummary">输入 {{ tokenSummary.input }} token · 输出 {{ tokenSummary.output }} token</span>
       <span>{{ time || '--:--' }}</span>
       <div v-if="showFeedbackActions" class="feedback-actions">
         <el-button
@@ -131,7 +137,10 @@ const props = defineProps({
   progress: {
     type: Object,
     default: () => ({ status: '', doneList: [], runningList: [] })
-  }
+  },
+  // 各节点 token 用量（节点名 → {input,output}），流式累计、终态覆盖。
+  nodeTokens: { type: Object, default: null },
+  totalTokens: { type: Object, default: null }
 })
 
 const emit = defineEmits(['copy', 'feedback'])
@@ -201,6 +210,27 @@ const progressSteps = computed(() => {
 })
 
 const hasProgress = computed(() => props.status === 'streaming' || progressSteps.value.length > 0)
+
+/** 节点用量查表，供进度行右侧展示。 */
+function stepTokens(name) {
+  return props.nodeTokens && typeof props.nodeTokens === 'object' ? props.nodeTokens[name] || null : null
+}
+
+/** 终态总量优先；流式期间用各节点累计值实时汇总。 */
+const tokenSummary = computed(() => {
+  if (props.totalTokens) return props.totalTokens
+  if (!props.nodeTokens || typeof props.nodeTokens !== 'object') return null
+  let input = 0
+  let output = 0
+  let found = false
+  for (const usage of Object.values(props.nodeTokens)) {
+    if (!usage) continue
+    found = true
+    input += Number(usage.input) || 0
+    output += Number(usage.output) || 0
+  }
+  return found ? { input, output } : null
+})
 const canFeedback = computed(() => {
   if (props.status !== 'completed' || !displayText.value) return false
   // FAQ 直答的反馈状态存在对话记录上，必须有消息标识才能读写。
@@ -433,6 +463,15 @@ function formatDuration(duration) {
   .completed { color: var(--el-color-success); }
   .processing { color: var(--el-color-primary); }
   small { color: var(--el-text-color-secondary); }
+}
+
+.step-meta {
+  display: flex;
+  gap: 8px;
+}
+
+.step-tokens {
+  font-variant-numeric: tabular-nums;
 }
 
 .answer-footer {

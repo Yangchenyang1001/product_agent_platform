@@ -77,3 +77,41 @@ export function extractHistoryFeedback(item) {
     messageId: toMessageId(rawMessageId)
   }
 }
+
+/** 单节点用量归一：只认非负数，缺失按 0；两项都缺返回 null。 */
+function toTokenUsage(value) {
+  if (!value || typeof value !== 'object') return null
+  const input = Number(value.input_tokens)
+  const output = Number(value.output_tokens)
+  const hasInput = Number.isFinite(input) && input >= 0
+  const hasOutput = Number.isFinite(output) && output >= 0
+  if (!hasInput && !hasOutput) return null
+  return { input: hasInput ? Math.round(input) : 0, output: hasOutput ? Math.round(output) : 0 }
+}
+
+/**
+ * 从历史记录中提取各节点 token 用量，总量由节点手动累加。
+ *
+ * <p>外部知识库把节点明细存在 {@code tokenUsage}（JSON 字符串或对象），
+ * 不存总量；这里兼容对象、JSON 字符串、二次编码，缺失或无有效节点返回 null。</p>
+ *
+ * @param {object} item 外部历史接口返回的单条记录
+ * @returns {{nodeTokens: Object<string, {input: number, output: number}>, totalTokens: {input: number, output: number}}|null}
+ */
+export function extractHistoryTokens(item) {
+  const record = item && typeof item === 'object' ? item : {}
+  const raw = record.tokenUsage !== undefined ? record.tokenUsage : record.token_usage
+  const parsed = parseParams(raw)
+  const nodeTokens = {}
+  let input = 0
+  let output = 0
+  for (const [name, value] of Object.entries(parsed)) {
+    const usage = toTokenUsage(value)
+    if (!usage || !name) continue
+    nodeTokens[name] = usage
+    input += usage.input
+    output += usage.output
+  }
+  if (!Object.keys(nodeTokens).length) return null
+  return { nodeTokens, totalTokens: { input, output } }
+}

@@ -38,8 +38,21 @@ export function openKnowledgeQueryStream(taskId, handlers) {
   eventSource.addEventListener('final', handlers.onFinal)
   // 兼容仍沿用示例页事件名的联调环境，终态逻辑仍统一由 onFinal 处理。
   eventSource.addEventListener('final_answer', handlers.onFinal)
+  // tokens 按节点上报用量，处理器可选，未提供时忽略。
+  if (handlers.onTokens) eventSource.addEventListener('tokens', handlers.onTokens)
   eventSource.onerror = handlers.onError
   return eventSource
+}
+
+/** 归一 token 用量：只认非负数，缺失按 0；两项都缺返回 null。 */
+export function normalizeTokenUsage(source) {
+  if (!source || typeof source !== 'object') return null
+  const input = Number(source.input_tokens)
+  const output = Number(source.output_tokens)
+  const hasInput = Number.isFinite(input) && input >= 0
+  const hasOutput = Number.isFinite(output) && output >= 0
+  if (!hasInput && !hasOutput) return null
+  return { input: hasInput ? Math.round(input) : 0, output: hasOutput ? Math.round(output) : 0 }
 }
 
 /** 查询指定会话的外部问答历史。 */
